@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Tactics — a turn-based tactics game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: system-ui, "Segoe UI", sans-serif; color: #f3ead8;
+    background: radial-gradient(1200px 700px at 30% 0%, #3a2c1c 0%, #1d150d 55%, #120d08 100%);
+    min-height: 100vh; padding: 14px;
+  }
+  #app { max-width: 1220px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  h1 { font-size: 30px; letter-spacing: 1px; color: #ffd166; text-shadow: 0 2px 0 #7a4a12; }
+  h1 .sub { font-size: 14px; color: #cdbfa3; letter-spacing: 0; font-weight: 400; }
+  #objective { font-size: 14px; color: #e8dcc0; background: rgba(255,209,102,.12);
+    border: 1px solid rgba(255,209,102,.4); border-radius: 8px; padding: 6px 12px; }
+  #layout { display: flex; gap: 14px; align-items: flex-start; }
+  #boardWrap { position: relative; flex: none; border: 3px solid #6e5230; border-radius: 10px;
+    overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.55); background: #5d8a44; }
+  canvas { display: block; }
+  #banner { position: absolute; inset: 0; display: none; flex-direction: column; gap: 12px;
+    align-items: center; justify-content: center; text-align: center; padding: 30px;
+    background: rgba(16,10,5,.72); backdrop-filter: blur(2px); }
+  #banner.show { display: flex; }
+  #banner h2 { font-size: 44px; color: #ffd166; text-shadow: 0 3px 0 #7a4a12; }
+  #banner p { font-size: 17px; max-width: 560px; line-height: 1.5; }
+  #side { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: rgba(46,34,20,.92); border: 1px solid #6e5230; border-radius: 10px; padding: 10px 12px; }
+  .panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; color: #c9a86a; margin-bottom: 7px; }
+  #turnOrder { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 2px solid transparent; }
+  .chip.hero { background: #2456a6; color: #dceaff; }
+  .chip.foe { background: #8f2b20; color: #ffe0d8; }
+  .chip.now { border-color: #ffd166; box-shadow: 0 0 0 2px rgba(255,209,102,.35); }
+  .chip.done { opacity: .38; }
+  .chip.dead { opacity: .25; text-decoration: line-through; }
+  #unitCard { font-size: 14px; line-height: 1.45; }
+  #unitCard .name { font-size: 19px; font-weight: 800; }
+  #unitCard .stats { display: flex; gap: 12px; flex-wrap: wrap; color: #e8dcc0; margin: 4px 0; }
+  #unitCard .ability { color: #ffd9a0; }
+  #forecast { font-size: 14px; line-height: 1.5; min-height: 44px; }
+  #forecast .big { font-size: 19px; font-weight: 800; color: #ffd166; }
+  #forecast .counter { color: #ffab91; }
+  #forecast .kill { color: #8be08b; font-weight: 800; }
+  #actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; color: #2a1c0a;
+    background: linear-gradient(#ffd98a, #f0b84e); border: 1px solid #8a6420; border-radius: 8px;
+    padding: 9px 16px; box-shadow: 0 3px 0 #8a6420; }
+  button:hover:not(:disabled) { filter: brightness(1.07); }
+  button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #8a6420; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ghost { background: #4a3823; color: #f3ead8; border-color: #6e5230; box-shadow: 0 3px 0 #33260f; }
+  #prompt { font-size: 16px; font-weight: 700; color: #ffe9b8; min-height: 24px; }
+  #log { font-size: 13px; line-height: 1.5; height: 132px; overflow: hidden; color: #d8cbb0; }
+  #log .good { color: #a5e8a5; } #log .bad { color: #ffab91; }
+  #help { font-size: 12.5px; color: #bfae8e; line-height: 1.6; }
+  kbd { background: #33260f; border: 1px solid #6e5230; border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; font-family: inherit; }
+  #terrainLine { font-size: 13px; color: #e8dcc0; }
+  @media (max-width: 1180px) { #layout { flex-direction: column; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>EMBERFALL TACTICS <span class="sub">a turn-based tactics game</span></h1>
+    <div id="objective"></div>
+  </header>
+  <div id="layout">
+    <div id="boardWrap">
+      <canvas id="board" width="792" height="576"></canvas>
+      <div id="banner">
+        <h2 id="bannerTitle">Emberfall Tactics</h2>
+        <p id="bannerText"></p>
+        <button id="bannerButton">Begin the battle</button>
+      </div>
+    </div>
+    <div id="side">
+      <div class="panel"><h3 id="roundTitle">Turn order — round 1</h3><div id="turnOrder"></div></div>
+      <div class="panel"><div id="prompt"></div><div id="actions"></div></div>
+      <div class="panel"><h3>Unit</h3><div id="unitCard"></div><div id="terrainLine"></div></div>
+      <div class="panel"><h3>Combat forecast</h3><div id="forecast">Hover a foe while targeting to preview damage, hit chance, and the counterattack.</div></div>
+      <div class="panel"><h3>Battle log</h3><div id="log"></div></div>
+      <div class="panel" id="help">
+        <b>How to play:</b> units act in speed order (ribbon above). On a hero's turn, click a blue
+        tile to move, then attack, use the ability, or wait. Pinewood and ruins grant cover, high
+        rock extends bow/magic range, the keep heals and protects. Preview every blow before you
+        commit — and mind the counterattack.
+        <br><kbd>←↑↓→</kbd>/<kbd>WASD</kbd> cursor · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> back ·
+        <kbd>1</kbd> attack <kbd>2</kbd> ability <kbd>Space</kbd> wait · <kbd>T</kbd> enemy threat range ·
+        <kbd>R</kbd> restart
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
